@@ -86,6 +86,7 @@ const info = (m) => {
   const k = [SUBJECTS[st.s].name, gradesOf(SUBJECTS[st.s])[st.g], TERMS[st.t], m.name].join("|");
   return Object.assign({}, m, D.overrides[k] || {});
 };
+const COURSE_LEVELS = ["المستوى الأول", "المستوى الثاني", "المستوى الثالث", "المستوى الرابع"];
 const priceTxt = p => p > 0 ? p + " ج" : "اسأل عن السعر";
 
 function render(){
@@ -95,8 +96,11 @@ function render(){
     v.innerHTML = `<h2>اختار المادة 1️⃣</h2><div class="grid">` + SUBJECTS.map((x,i) =>
       `<button class="sub" style="background:${esc(x.color)}" data-s="${i}"><span class="e">${esc(x.emoji)}</span><b>${esc(x.name)}</b></button>`).join("") + `<button class="sub" style="background:#b45309" data-ks="1"><span class="e">🧸</span><b>تأسيس الكي جي</b></button><button class="sub" style="background:#0369a1" data-cs="1"><span class="e">🎓</span><b>الكورسات</b></button></div>`;
   } else if (st.s === "c"){
-    v.innerHTML = `<button class="back" data-back="1">⬅️ رجوع للمواد</button><div class="crumb" style="background:#0369a1"><b>🎓 الكورسات</b><span>اختار الكورس 2️⃣</span></div>` +
-      D.courses.map((c,i) => `<button class="row" style="border-color:${esc(c.color)}" data-c="${i}"><span>${esc(c.emoji)} ${esc(c.name)}</span><span class="pill" style="background:${esc(c.color)}">${priceTxt(c.price)}</span></button>`).join("");
+    if (st.g === null) v.innerHTML = `<button class="back" data-back="1">⬅️ رجوع للمواد</button><div class="crumb" style="background:#0369a1"><b>🎓 الكورسات</b><span>اختار الكورس 2️⃣</span></div>` +
+      D.courses.map((c,i) => `<button class="row" style="border-color:${esc(c.color)}" data-c="${i}"><span>${esc(c.emoji)} ${esc(c.name)}</span><span>◀</span></button>`).join("");
+    else { const c = D.courses[st.g];
+      v.innerHTML = `<button class="back" data-back="1">⬅️ رجوع للكورسات</button><div class="crumb" style="background:${esc(c.color)}"><b>${esc(c.emoji)} ${esc(c.name)}</b><span>اختار المستوى 3️⃣</span></div>` +
+        COURSE_LEVELS.map((l,i) => `<button class="row" style="border-color:${esc(c.color)}" data-cl="${i}"><span>${esc(l)}</span><span class="pill" style="background:${esc(c.color)}">${priceTxt(price(records(['الكورسات',l,'بدون ترم',c.name])[0]))}</span></button>`).join(""); }
   } else if (st.s === "kg"){
     if (st.g === null) v.innerHTML = `<button class="back" data-back="1">⬅️ رجوع للمواد</button><div class="crumb" style="background:#b45309"><b>🧸 تأسيس الكي جي</b><span>اختار المادة 2️⃣</span></div>` +
       D.kg.map((k,i) => `<button class="row" style="border-color:${esc(k.color)}" data-kg="${i}"><span>${esc(k.emoji)} ${esc(k.name)}</span><span>◀</span></button>`).join("");
@@ -134,7 +138,8 @@ function detail(o){
      <button class="btn" data-close="1">إغلاق</button>`);
 }
 function showMat(i){const s=SUBJECTS[st.s],m=MATERIALS[i],g=gradesOf(s)[st.g],t=TERMS[st.t];return chooseSlot([s.name,g,t,m.name],{head:m.name,sub:`${s.name} — ${g} — ${t}`,color:s.color,title:`${m.name} — ${s.name} — ${g} — ${t}`,key:String(i)});}
-function showCourse(i){const c=D.courses[i];return chooseSlot(['الكورسات','بدون صف','بدون ترم',c.name],{head:`${c.emoji} ${c.name}`,sub:'كورس',color:c.color,title:c.name,key:'c'+i});}
+function showCourse(i){st.g=i;render();}
+function showCourseLevel(i){const c=D.courses[st.g],l=COURSE_LEVELS[i];return chooseSlot(['الكورسات',l,'بدون ترم',c.name],{head:l,sub:c.name,color:c.color,title:`${c.name} — ${l}`,key:`c${st.g}.${i}`});}
 function showLevel(i){const k=D.kg[st.g],l=k.levels[i];return chooseSlot([k.name,l.name,'بدون ترم','تأسيس الكي جي'],{head:l.name,sub:k.name,color:k.color,title:`${k.name} — ${l.name}`,key:`k${st.g}.${i}`});}
 
 function msgOf(name){
@@ -164,6 +169,7 @@ $("view").onclick = e => {
   else if (b.dataset.t !== undefined) st.t = +b.dataset.t;
   else if (b.dataset.m !== undefined) return showMat(+b.dataset.m);
   else if (b.dataset.c !== undefined) return showCourse(+b.dataset.c);
+  else if (b.dataset.cl !== undefined) return showCourseLevel(+b.dataset.cl);
   else if (b.dataset.lv !== undefined) return showLevel(+b.dataset.lv);
   else if (b.dataset.back){ if (st.t !== null) st.t = null; else if (st.g !== null) st.g = null; else st.s = null; }
   render();
@@ -178,13 +184,13 @@ $("ov").onclick = e => {
 let catalog=null, selectedOrder=null, currentSlot=null, currentContext=null, isBusy=false;
 const original=JSON.parse($('data').textContent);
 const color=x=>/^#[0-9a-f]{6}$/i.test(x||'')?x:'#0f2557';
-const records=slot=>(catalog?.products||[]).filter(p=>[p.subject,p.grade,p.term,p.kind].every((x,i)=>x===slot[i]));
+const records=slot=>(catalog?.products||[]).filter(p=>p.subject===slot[0] && p.term===slot[2] && p.kind===slot[3] && (p.grade===slot[1] || (slot[0]==='الكورسات' && slot[1]===COURSE_LEVELS[0] && p.grade==='بدون صف')));
 const price=p=>Number.isFinite(Number(p?.pdf))&&p?.pdf!=null?Number(p.pdf):0;
 function setLinks(){const wa=/^20\d{10}$/.test(D.whatsapp)?D.whatsapp:original.whatsapp;D.whatsapp=wa;D.phone='0'+wa.slice(2);$('call').href='https://wa.me/'+wa;$('call').textContent='💬 واتساب '+D.phone;$('tel').href='tel:'+D.phone;}
 function hydrate(c){catalog=c;const L=c.layout;if(!L)throw Error('تعذر قراءة أقسام الموقع');GRADES=L.grades;TERMS=L.terms;D={...original,whatsapp:c.phone||original.whatsapp,subjects:L.subjects.map(s=>({...s,color:color(s.color)})),materials:L.materials.map(name=>({name,price:0,sample:'',details:''})),overrides:{},kg:L.kg.map(k=>({...k,color:color(k.color),levels:k.levels.map(name=>({name,price:price(records([k.name,name,'بدون ترم','تأسيس الكي جي'])[0]),sample:'',details:''}))})),courses:L.courses.map(k=>({...k,color:color(k.color),price:price(records(['الكورسات','بدون صف','بدون ترم',k.name])[0]),sample:'',details:''}))};for(const p of c.products||[]){const k=[p.subject,p.grade,p.term,p.kind].join('|');if(!Object.hasOwn(D.overrides,k))D.overrides[k]={price:price(p),sample:p.sample||'',details:p.desc||''};}setLinks();}
 async function api(path,data){const r=await fetch('/api/'+path,data===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let v;try{v=await r.json();}catch{throw Error('تعذر الاتصال بالخادم');}if(!r.ok){const e=Error(v.error||'تعذر تنفيذ الطلب');e.status=r.status;throw e;}return v;}
 function chooseSlot(slot,ctx){currentSlot=slot;currentContext=ctx;const ps=records(slot);if(ADMIN){return adminSlot(ps,ctx);}if(ps.length>1){return open_(`<div class="crumb" style="background:${ctx.color}"><b>${esc(ctx.head)}</b><span>${esc(ctx.sub)}</span></div>`+ps.map((p,i)=>`<button class="row" style="border-color:${ctx.color}" data-pick="${i}"><span>${esc(p.title)}</span><span class="pill" style="background:${ctx.color}">${priceTxt(price(p))}</span></button>`).join('')+'<button class="btn" data-close="1">إغلاق</button>');}showProduct(ps[0],ctx);}
-function showProduct(p,ctx){detail({...ctx,price:price(p),sample:p?.sample||'',details:p?.desc||'',title:p&&p.title!==ctx.head?`${p.title} — ${ctx.sub}`:ctx.title});}
+function showProduct(p,ctx){detail({...ctx,price:price(p),sample:p?.sample||'',details:p?.desc||'',title:currentSlot?.[0]==='الكورسات'?`${p?.title && p.title!==ctx.title && p.title!==ctx.sub ? p.title+' — ' : ''}${ctx.title}`:p&&p.title!==ctx.head?`${p.title} — ${ctx.sub}`:ctx.title});}
 async function refresh(){hydrate(await api(ADMIN?'admin':'catalog'));render();}
 function errorMessage(e){return esc(e.message||'تعذر تنفيذ الطلب');}
 
